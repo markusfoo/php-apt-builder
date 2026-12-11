@@ -156,9 +156,9 @@ e2e-tests/run-all.sh /var/www/html 8.6 ./e2e-tests/logs-audit
 
 | Input | Default | Meaning |
 |---|---|---|
-| `php_tag` | `php-8.6.0RC7` | Git tag in `php/php-src` to build (case-insensitive; canonicalized by the `resolve` job) |
-| `target_series` | `8.6` | PHP series — must match `packaging/debian/` |
-| `pkg_upstream_version` | `8.6.0~rc7` | Debian-ordered upstream version (`~` sorts before nothing; pre-release suffix lowercase) |
+| `php_tag` | `php-8.6.1RC1` | Tag in `php/php-src`. Tolerant input: `8.6.1 RC1`, `8.6.1-rc1`, `php-8.6.1rc1` all resolve to `php-8.6.1RC1` |
+| `target_series` | `auto` | PHP series (`MAJOR.MINOR`). `auto` takes it from the tag; a full version such as `8.6.1` is reduced to `8.6`; a series that contradicts the tag fails immediately |
+| `pkg_upstream_version` | `auto` | Debian upstream version. `auto` derives it from the tag (`php-8.6.1RC1` → `8.6.1~rc1`). A manual value must match the tag (a `+local` suffix is allowed) |
 | `pkg_revision` | `1` | Debian package revision suffix |
 | `publish` | `true` | Create/update a GitHub Release if build + smoke-test pass |
 
@@ -176,6 +176,35 @@ e2e-tests/run-all.sh /var/www/html 8.6 ./e2e-tests/logs-audit
 ---
 
 ## Changelog
+
+### 2026-12-11 — PHP 8.6.1RC1 (patch releases): series/version derived from the tag
+
+- Symptom: dispatching a build for `php-8.6.1RC1` failed in the first job
+  (`Resolve inputs` → *Confirm packaging/debian/ exists and matches
+  target_series*) although the tag exists on php/php-src and the package set
+  was fine
+- Root cause: `target_series` was used verbatim as the package-name suffix
+  (`PKG=php${{ inputs.target_series }}`, ~20 places). A patch release was
+  entered as `8.6.1`, so the pipeline looked for `php8.6.1-*` packages, while
+  `packaging/debian/` (correctly) only has `php8.6-*`
+- Verified against the real `php-8.6.1RC1` source before touching anything:
+  `ZEND_MODULE_API_NO` is `20261112`, identical to `packaging/debian/phpapi`
+  (so the PHPAPI gate passes), and all 45 patches of `debian/patches/series`
+  apply cleanly. No packaging change is needed for 8.6.1RC1
+- Fix (`build-php.yml`): the `resolve` job is now the single source of truth.
+  It cleans and canonicalizes `php_tag` (whitespace, `~`, `-`, casing, missing
+  `php-` prefix), derives `series` (`MAJOR.MINOR`) and `pkg_upstream_version`
+  from the tag, and exports them. All later jobs read
+  `needs.resolve.outputs.series`; the raw input is never used again. A
+  `target_series` that contradicts the tag, or a `pkg_upstream_version` that
+  does not match it, fails at once with the expected value in the message
+- `target_series` and `pkg_upstream_version` now default to `auto`;
+  `php_tag` default moved to `php-8.6.1RC1`. No input needs to be touched for
+  the next RC: only `php_tag`
+- `build-redis.yml`: same trap, same guard — `target_series` is reduced to
+  `MAJOR.MINOR` before it builds `php<series>-*` names
+- Version ordering check: `8.6.1~rc1-1` sorts above `8.6.0-1` and below
+  `8.6.1-1`, so `apt upgrade` goes 8.6.0 → 8.6.1~rc1 → 8.6.1 as expected
 
 ### 2026-11-13 — PHP 8.6.0RC7 support: PHPAPI bump to 20261112 (run #15 fix)
 
