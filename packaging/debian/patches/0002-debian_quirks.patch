@@ -73,8 +73,7 @@ diff --git a/sapi/cli/php.1.in b/sapi/cli/php.1.in
 index 797ef32..4db0dd6 100644
 --- a/sapi/cli/php.1.in
 +++ b/sapi/cli/php.1.in
-@@ -367,13 +367,14 @@ Shows configuration for extension
- Show configuration file names
+@@ -368,11 +368,12 @@ Shows configuration for extension
  .SH FILES
  .TP 15
 -.B php\-cli.ini
@@ -92,7 +91,6 @@ index 797ef32..4db0dd6 100644
 ++The configuration file for the version of PHP that apache2 uses.
  .SH EXAMPLES
  .TP 5
- \fI@program_prefix@php \-r 'echo "Hello World\\n";'\fP
 diff --git a/scripts/Makefile.frag b/scripts/Makefile.frag
 index cf56852..82aa641 100644
 --- a/scripts/Makefile.frag

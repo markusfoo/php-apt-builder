@@ -177,6 +177,28 @@ e2e-tests/run-all.sh /var/www/html 8.6 ./e2e-tests/logs-audit
 
 ## Changelog
 
+### 2026-12-11 — PHP 8.6.1RC1: re-anchor `0002-debian_quirks.patch` (run #19 fix)
+
+- Run #19 (the first `php-8.6.1RC1` build after the series/version fix) passed
+  `Resolve inputs` but failed in `Assemble + validate` at *Validate source
+  package structure* (`dpkg-source -b .`)
+- Root cause: between 8.6.0RC7 and 8.6.1RC1 upstream added an `--ini=diff`
+  entry (3 lines) to `sapi/cli/php.1.in`, directly in front of `.SH FILES`.
+  The `php.1.in` hunk of `0002-debian_quirks.patch` carried one context line
+  from that region, so it no longer matched. `dpkg-source` applies the quilt
+  series with `-F 0` (no fuzz), unlike plain `patch -p1`, which silently
+  tolerated the shift. That is why the earlier "all 45 patches apply" check
+  (done with `patch -p1`) did not see it
+- Fix: the hunk now carries only context lines that exist before and after
+  the upstream change (`.SH FILES` / `.TP 15` ... `.SH EXAMPLES` / `.TP 5`).
+  Verified with the exact workflow steps (orig tarball from the tag, copy of
+  `packaging/debian/`, `dch`, `dpkg-source -b .`): **php-8.6.1RC1 and
+  php-8.6.0RC7 both exit 0 with all 45 patches applied**
+- Pre-existing, harmless: `dpkg-source` prints "unexpected end of diff" for
+  `0001-libtool_fixes.patch` (also on RC7 builds that went green)
+- Lesson for future RCs: validate patches with `dpkg-source -b` (or
+  `patch -F 0`), never with plain `patch -p1`
+
 ### 2026-12-11 — PHP 8.6.1RC1 (patch releases): series/version derived from the tag
 
 - Symptom: dispatching a build for `php-8.6.1RC1` failed in the first job
