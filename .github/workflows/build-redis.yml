@@ -61,6 +61,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Package names are php<MAJOR.MINOR>-*; a full version typed into the
+      # series field ("8.6.1") used to produce php8.6.1-* and fail. Reduce it.
+      - name: Normalize target_series to MAJOR.MINOR
+        env:
+          INPUT_SERIES: ${{ inputs.target_series }}
+        run: |
+          set -euo pipefail
+          S=$(printf '%s' "$INPUT_SERIES" | tr -d '[:space:]' | sed 's/^[Pp][Hh][Pp]//' | sed -n 's/^\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')
+          [ -n "$S" ] || { echo "::error::target_series '${INPUT_SERIES}' is not a PHP series like 8.6"; exit 1; }
+          [ "$S" = "$INPUT_SERIES" ] || echo "::warning::target_series '${INPUT_SERIES}' reduced to '${S}'"
+          echo "SERIES=${S}" >> "$GITHUB_ENV"
+
       # ----------------------------------------------------------------
       # Resolve target release (explicit input, or latest)
       # ----------------------------------------------------------------
@@ -144,7 +156,7 @@ jobs:
 
           # Install our PHP 8.6 debs (provides php, phpize8.6, php-config8.6)
           sudo dpkg -i php-debs/*.deb || sudo apt-get -f install -y
-          php${{ inputs.target_series }} -v
+          php${{ env.SERIES }} -v
 
       # ----------------------------------------------------------------
       # Build phpredis (same as build-php.yml) + compression flags,
@@ -155,7 +167,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          SERIES="${{ inputs.target_series }}"
+          SERIES="${{ env.SERIES }}"
           PHP_BIN="php${SERIES}"
           PHPIZE="phpize${SERIES}"
           PCONF="/usr/bin/php-config${SERIES}"
@@ -404,7 +416,7 @@ jobs:
           set -euo pipefail
           TAG='${{ steps.tag.outputs.tag }}'
           REPO='${{ github.repository }}'
-          SERIES='${{ inputs.target_series }}'
+          SERIES='${{ env.SERIES }}'
           DEB='${{ steps.build.outputs.deb }}'
 
           # Delete previous redis .deb assets, upload the new one
